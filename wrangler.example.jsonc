@@ -1,0 +1,12 @@
+{
+  "name": "my-trade-planner",
+  "main": "self-host/worker.mjs",
+  "compatibility_date": "2026-04-01",
+  "build": { "command": "node scripts/build-site.mjs" },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "trade-planner",
+    "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+    "migrations_dir": "drizzle"
+  }]
+}

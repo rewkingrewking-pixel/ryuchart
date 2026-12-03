@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="th" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trade Planner</title>
+<script>
+  // Start the two private reads while the browser downloads the chart and builds its controls.
+  window.chartStartupRequests = new Map(['status', 'symbols'].map(name => {
+    const timeout = name === 'status' ? 8000 : 20000;
+    const request = fetch('/api/pepperstone/' + name, {cache:'no-store', signal:AbortSignal.timeout(timeout)})
+      .catch(() => null);
+    return [name, request];
+  }));
+</script>
+<link rel="stylesheet" href="style.css?v=tool-color-swatches">
+<link rel="stylesheet" href="terminal.css?v=text-1">
+</head>
+<body>
+<header class="command-bar" aria-label="Chart toolbar">
+  <button id="symbol-trigger" class="symbol-trigger" aria-haspopup="dialog" aria-label="ค้นหาสินทรัพย์ (Symbol Search)" title="Symbol Search (/)"><span data-icon="search"></span><strong id="market-symbol">XAUUSD</strong></button>
+  <a class="icon-button ctrader-accounts" data-icon="accountSwitch" href="/pepperstone" title="เชื่อมต่อหรือสลับบัญชี cTrader" aria-label="เชื่อมต่อหรือสลับบัญชี cTrader"></a>
+  <nav id="intervals" aria-label="กรอบเวลา"></nav>
+  <button id="all-timeframes" class="icon-button" popovertarget="tf-menu" title="กรอบเวลาทั้งหมด" aria-label="กรอบเวลาทั้งหมด" data-icon="chevronDown"></button>
+  <i class="cmd-divider"></i>
+  <nav id="favorite-chart-types" aria-label="รูปแบบกราฟโปรด"></nav>
+  <button id="chart-type" class="icon-button" type="button" popovertarget="chart-type-menu" title="รูปแบบกราฟ" aria-label="รูปแบบกราฟ"></button>
+  <i class="cmd-divider"></i>
+  <button id="indicators" class="icon-button" aria-haspopup="dialog" aria-label="Indicators" title="Indicators" data-icon="indicator"></button>
+  <button id="replay" class="icon-button" aria-pressed="false" title="Bar replay" aria-label="Bar replay" data-icon="replay"></button>
+  <button id="mini-toggle" class="icon-button" aria-pressed="false" title="Mini chart" aria-label="Mini chart" data-icon="mini"></button>
+  <button id="layout-toggle" class="icon-button" aria-pressed="false" title="Split chart" aria-label="Split chart" data-icon="layout"></button>
+  <div class="bar-end"></div>
+  <button id="share-chart" class="icon-button" title="Copy chart link" aria-label="Copy chart link" data-icon="share"></button>
+  <button id="alert-open" class="icon-button" title="Price alert (Alt+A)" aria-label="Price alert" data-icon="alert"></button>
+  <button id="objects" class="icon-button" type="button" title="Object tree" aria-label="Object tree" aria-controls="object-tree" aria-expanded="false" data-icon="objects"></button>
+  <button id="fullscreen" class="icon-button" aria-pressed="false" aria-label="เต็มจอ" title="เต็มจอ" data-icon="fullscreen"></button>
+  <button id="capture" class="icon-button" title="Save main chart image" aria-label="Save main chart image" data-icon="camera"></button>
+</header>
+<main class="terminal">
+  <aside class="tool-rail" aria-label="Drawing tools">
+    <div id="groups" aria-label="หมวดเครื่องมือ"></div>
+    <div class="rail-section">
+      <button id="quick-profile" class="icon-button" aria-label="Fixed range volume profile" title="Fixed range volume profile (V)" data-icon="profile"></button>
+      <button id="quick-profile-delta" class="icon-button" aria-label="Volume PF &amp; Delta" title="Volume PF &amp; Delta" data-icon="profileDelta"></button>
+      <button id="snap" class="icon-button" aria-pressed="false" title="ปรับแรงดูดแม่เหล็ก (M)" aria-label="ปรับแรงดูดแม่เหล็ก" data-icon="magnet"></button>
+      <button id="sync-crosshair" class="icon-button" aria-label="Sync crosshair across panes" title="Sync crosshair across panes" aria-pressed="false" data-icon="sync"></button>
+      <button id="reset-view" class="icon-button" title="Reset chart view" aria-label="Reset chart view" data-icon="reset"></button>
+    </div>
+    <div class="rail-section">
+      <button id="undo" class="icon-button" title="Undo (Ctrl/⌘ Z)" aria-label="Undo" data-icon="undo"></button>
+      <button id="redo" class="icon-button" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo" data-icon="redo"></button>
+      <button id="clear-drawings" class="icon-button" title="Clear drawings" aria-label="Clear drawings" data-icon="remove"></button>
+    </div>
+    <div class="rail-tail">
+  <button id="chart-options" class="icon-button" title="ตั้งค่ากราฟ" aria-label="ตั้งค่ากราฟ" aria-haspopup="dialog"></button>
+  <button id="theme" class="icon-button" aria-pressed="true" aria-label="สลับธีม" title="สลับธีม" data-icon="theme"></button>
+    </div>
+  </aside>
+  <section class="plot-area" aria-label="กราฟ">
+   <div id="panes" class="panes">
+    <div id="stage" class="stage" tabindex="0" aria-label="กราฟแท่งเทียนและเครื่องมือวาด">
+      <canvas id="chart-background" aria-hidden="true" hidden></canvas>
+      <div id="chart" aria-busy="true"></div>
+      <div id="chart-loading" role="status">Loading…</div>
+      <canvas id="overlay" aria-hidden="true"></canvas>
+      <div id="live-price-label" hidden><span id="live-price"></span><span id="candle-countdown" role="timer" aria-label="เวลาที่เหลือก่อนปิดแท่ง"></span></div>
+      <div id="chart-alert-labels" class="chart-widget" aria-label="การแจ้งเตือนราคาบนกราฟ"></div>
+      <div id="volume-scale-labels" hidden aria-hidden="true"><span></span><span></span></div>
+      <div class="chart-asset-status">
+        <strong id="chart-asset-name"></strong><span id="chart-asset-details"></span>
+        <button id="asset-menu-trigger" class="icon-button chart-widget" type="button" popovertarget="asset-menu" aria-label="คำสั่งสินทรัพย์" title="คำสั่งสินทรัพย์" data-icon="more"></button>
+        <div id="ohlc" aria-label="ราคาเปิด สูง ต่ำ และปิด" class="ohlc"></div>
+      </div>
+      <div id="indicator-legend" class="indicator-legend chart-widget" aria-label="อินดิเคเตอร์บนกราฟ"></div>
+      <div class="plot-dock chart-widget">
+        <button id="go-date" type="button" class="icon-button" aria-label="Go to date" title="Go to date" data-icon="calendar"></button>
+        <button id="zone-button" type="button" popovertarget="zone-menu" title="Timezone"><span data-icon="globe"></span><span id="chart-zone">UTC+7</span></button>
+      </div>
+      <div class="plot-caption"><span id="market-data-source" class="demo-label">กำลังโหลดกราฟ…</span><span id="chart-type-notice" hidden></span><a href="https://www.tradingview.com/" rel="noopener" target="_blank">Lightweight Charts™ by TradingView</a></div>
+      <div id="plot-feedback" role="status" hidden></div>
+      <div id="drawing-message" aria-live="polite"><span id="hint"></span><span id="profile-stats"></span></div>
+      <div id="selection-tools" class="selection-tools" role="toolbar" aria-label="คำสั่งสำหรับวัตถุที่เลือก" hidden>
+        <button id="toolbar-grip" class="toolbar-icon" type="button" title="ลากเพื่อย้ายแถบคำสั่ง" aria-label="ย้ายแถบคำสั่ง"></button>
+        <button id="drawing-templates" class="toolbar-icon" type="button" popovertarget="drawing-template-menu" title="เทมเพลตเครื่องมือ" aria-label="เทมเพลตเครื่องมือ"></button>
+        <div id="object-quick-style" class="toolbar-styles"></div>
+        <button id="object-text-edit" class="toolbar-icon" type="button" title="แก้ข้อความบนวัตถุ" aria-label="แก้ข้อความบนวัตถุ" hidden></button>
+        <button id="configure" class="toolbar-icon" type="button" title="ตั้งค่า" aria-label="ตั้งค่าวัตถุ"></button>
+        <button id="lock-object" class="toolbar-icon" type="button" title="ล็อก" aria-label="ล็อกตำแหน่ง" aria-pressed="false"></button>
+        <button id="remove" class="toolbar-icon toolbar-delete" type="button" title="ลบวัตถุ" aria-label="ลบวัตถุที่เลือก"></button>
+        <details class="toolbar-more" id="object-more">
+          <summary class="toolbar-icon" title="คำสั่งเพิ่มเติม" aria-label="คำสั่งเพิ่มเติม"></summary>
+          <div class="toolbar-dropdown">
+            <button id="duplicate-object" type="button">ทำสำเนา</button>
+            <button id="front-object" type="button">ย้ายมาไว้หน้าสุด</button>
+            <button id="hide-object" type="button">ซ่อนในกรอบเวลานี้</button>
+          </div>
+        </details>
+      </div>
+      <section id="tool-menu" class="tool-menu" hidden aria-label="เครื่องมือในหมวด"></section>
+    </div>
+    <aside id="companion" hidden>
+      <div class="companion-head"><span id="companion-name"></span><button id="companion-close" class="icon-button" title="Close chart" aria-label="Close chart">×</button></div>
+      <div id="companion-chart"></div>
+    </aside>
+   </div>
+    <div id="replay-bar" class="replay-bar" hidden>
+      <button id="replay-reset" type="button" title="กลับจุดเริ่ม">กลับจุดเริ่ม</button>
+      <button id="replay-back" type="button" aria-label="ถอยหนึ่งช่วง">‹</button>
+      <button id="replay-play" type="button" aria-pressed="false">เล่น</button>
+      <button id="replay-next" type="button" aria-label="เดินหนึ่งช่วง">›</button>
+      <label class="mini-field">ช่วง<select id="replay-count"><option value="1">1 แท่ง</option><option value="5">5 แท่ง</option><option value="10">10 แท่ง</option></select></label>
+      <label class="mini-field">ความเร็ว<select id="replay-speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="0.5">0.5×</option></select></label>
+      <input id="replay-position" type="range" step="1" aria-label="ตำแหน่ง Replay">
+      <output id="replay-label"></output>
+    </div>
+  </section>
+  <aside id="object-tree" class="object-tree" aria-label="Object tree panel" hidden>
+    <div class="tree-heading">
+      <div class="tree-tabs" role="tablist" aria-label="แผงข้อมูลกราฟ">
+        <button id="tree-list-tab" type="button" role="tab" aria-controls="tree-list" aria-selected="true">Object tree</button>
+        <button id="tree-data-tab" type="button" role="tab" aria-controls="tree-data" aria-selected="false" tabindex="-1">Data window</button>
+      </div>
+      <button id="tree-close" type="button" class="icon-button" aria-label="ปิด Object tree">×</button>
+    </div>
+    <div id="tree-list" class="tree-panel" role="tabpanel" aria-labelledby="tree-list-tab">
+      <div class="tree-tools" role="toolbar" aria-label="จัดการวัตถุ">
+        <button id="tree-group-create" type="button" disabled>สร้างกลุ่ม</button>
+        <button id="tree-copy" type="button" class="icon-button" data-icon="copy" aria-label="คัดลอกวัตถุที่เลือก" title="คัดลอกวัตถุที่เลือก"></button>
+        <button id="tree-settings" type="button" class="icon-button" data-icon="configure" aria-label="ตั้งค่าวัตถุที่เลือก" title="ตั้งค่าวัตถุที่เลือก"></button>
+        <button id="tree-undo" type="button" class="icon-button" data-icon="undo" aria-label="ย้อนการแก้ไขวัตถุ" title="ย้อนการแก้ไขวัตถุ"></button>
+        <button id="tree-visibility" type="button" class="icon-button" data-icon="eye" aria-label="ซ่อนวัตถุทั้งหมด" title="ซ่อนวัตถุทั้งหมด"></button>
+      </div>
+      <div class="tree-scroll">
+        <div class="tree-market"><span data-icon="candles"></span><strong id="tree-market"></strong></div>
+        <div id="tree-rows"></div>
+        <div id="tree-group-menu" popover><button id="tree-group-command" type="button">สร้างกลุ่มวัตถุที่เลือก</button></div>
+      </div>
+    </div>
+    <div id="tree-data" class="tree-panel tree-scroll" role="tabpanel" aria-labelledby="tree-data-tab" hidden>
+      <div class="tree-market"><span data-icon="candles"></span><strong id="tree-data-market"></strong></div>
+      <dl id="tree-data-fields"></dl>
+    </div>
+  </aside>
+</main>
+<section id="alert-notices" aria-label="การแจ้งเตือนราคา" aria-live="polite" hidden></section>
+<dialog id="alert-dialog" class="object-dialog" aria-labelledby="alert-title">
+  <form id="alert-form">
+    <header class="dialog-head"><h2 id="alert-title">Create alert on <span id="alert-symbol"></span></h2><button id="alert-close" type="button" class="icon-button" aria-label="ปิด">×</button></header>
+    <div class="object-fields alert-fields">
+      <div class="alert-condition">
+        <label for="alert-condition">เงื่อนไขราคา</label>
+        <select id="alert-condition">
+          <option value="crossing">Crossing</option>
+          <option value="up">Crossing Up</option>
+          <option value="down">Crossing Down</option>
+        </select>
+        <label for="alert-price">ระดับราคา</label>
+        <input id="alert-price" type="number" min="0.00000001" step="any" required>
+      </div>
+      <div class="alert-options">
+        <label for="alert-trigger">ความถี่</label>
+        <select id="alert-trigger"><option value="once">ครั้งเดียว</option><option value="repeat">ทุกแท่งที่ตรงเงื่อนไข</option></select>
+        <label for="alert-expires">วันหมดอายุ</label>
+        <div><input id="alert-expires" type="datetime-local" aria-describedby="alert-zone"><small id="alert-zone"></small></div>
+        <label for="alert-message">ข้อความ</label>
+        <textarea id="alert-message" rows="2" maxlength="180"></textarea>
+        <span>การแจ้งเตือน</span>
+        <div class="alert-channels">
+          <label><input id="alert-toast" type="checkbox" checked> แสดงบนกราฟ</label>
+          <label><input id="alert-system" type="checkbox"> ป๊อปอัปบนเครื่อง</label>
+          <label><input id="alert-sound-enabled" type="checkbox"> เล่นเสียง</label>
+          <button id="alert-test" class="outline" type="button">ทดสอบการแจ้งเตือน</button>
+          <small id="alert-test-result" role="status"></small>
+        </div>
+      </div>
+      <p id="alert-feed-note" class="object-note">แจ้งเตือนระหว่างเล่น Bar Replay ในเดโมนี้</p>
+      <p class="object-note">เปิดแท็บกราฟของสินทรัพย์ไว้เพื่อให้เว็บตรวจราคาและส่งแจ้งเตือน</p>
+      <p id="alert-error" class="object-error" role="status"></p>
+      <section id="alert-items" aria-labelledby="alert-items-title" hidden>
+        <h3 id="alert-items-title">การแจ้งเตือนที่บันทึกไว้</h3>
+        <div id="alert-list"></div>
+      </section>
+    </div>
+    <footer class="dialog-actions">
+      <button id="alert-cancel" class="outline" type="button">ยกเลิก</button>
+      <button id="alert-submit" class="primary" type="submit">สร้างการแจ้งเตือน</button>
+    </footer>
+  </form>
+</dialog>
+<div id="chart-type-menu" class="floating-menu chart-type-menu" popover aria-label="รูปแบบกราฟ"></div>
+<div id="drawing-template-menu" class="floating-menu drawing-template-menu" popover aria-label="เทมเพลตเครื่องมือ"></div>
+<dialog id="drawing-template-dialog" class="object-dialog" aria-labelledby="drawing-template-title">
+  <form id="drawing-template-form">
+    <header class="dialog-head"><h2 id="drawing-template-title">บันทึกเทมเพลตเครื่องมือ</h2></header>
+    <div class="object-fields">
+      <label class="object-row"><span>ชื่อเทมเพลต</span><input id="drawing-template-name" required maxlength="60" autocomplete="off" autofocus></label>
+      <p id="drawing-template-error" class="object-note" role="status"></p>
+    </div>
+    <footer class="dialog-actions"><button id="drawing-template-cancel" class="outline" type="button">ยกเลิก</button><button class="primary" type="submit">บันทึก</button></footer>
+  </form>
+</dialog>
+<div id="tf-menu" class="floating-menu timeframe-menu" popover aria-label="กรอบเวลาทั้งหมด"></div>
+<dialog id="timeframe-dialog" class="object-dialog" aria-labelledby="timeframe-title">
+  <form id="timeframe-custom-form">
+    <header class="dialog-head"><h2 id="timeframe-title">เพิ่มกรอบเวลา</h2></header>
+    <div class="object-fields">
+      <label class="object-row"><span>จำนวน</span><input id="timeframe-custom-count" type="number" min="1" step="1" required autofocus aria-describedby="timeframe-custom-limit"></label>
+      <label class="object-row"><span>หน่วย</span><select id="timeframe-custom-unit"><option value="m">นาที</option><option id="timeframe-custom-seconds" value="s" hidden disabled>วินาที</option><option value="h">ชั่วโมง</option><option value="D">วัน</option><option value="W">สัปดาห์</option><option value="M">เดือน</option></select></label>
+      <p id="timeframe-custom-limit" class="object-note"></p>
+    </div>
+    <footer class="dialog-actions"><button id="timeframe-custom-cancel" class="outline" type="button">ยกเลิก</button><button class="primary" type="submit">เพิ่มและใช้</button></footer>
+  </form>
+</dialog>
+<div id="zone-menu" class="floating-menu" popover aria-label="Timezone"></div>
+<dialog id="symbol-dialog" class="symbol-dialog" aria-labelledby="symbol-title">
+  <header><h2 id="symbol-title">Symbol Search</h2><button id="symbol-close" class="icon-button" type="button" aria-label="ปิด">×</button></header>
+  <label class="symbol-search"><span data-icon="search"></span><input id="symbol-query" type="search" placeholder="ค้นหาสัญลักษณ์ ชื่อสินทรัพย์ หรือโบรกเกอร์" aria-label="ค้นหาสินทรัพย์" autocomplete="off" spellcheck="false"></label>
+  <nav id="symbol-filters" aria-label="ประเภทสินทรัพย์"></nav>
+  <div class="results-heading">Symbol <span>Broker</span></div>
+  <div id="symbol-results"></div>
+  <div id="symbol-pages" hidden><button type="button" id="symbols-prev" aria-label="หน้าก่อนหน้า">‹</button><span id="symbol-page"></span><button type="button" id="symbols-next" aria-label="หน้าถัดไป">›</button></div>
+  <div id="catalog-status" role="status" hidden><span></span> <button type="button" id="symbols-retry" hidden>ลองใหม่</button></div>
+  <div id="symbol-empty" hidden>ไม่พบสินทรัพย์ที่ตรงกับคำค้น</div>
+  <a class="pepperstone-connect-link" href="/pepperstone">จัดการบัญชี cTrader</a>
+</dialog>
+<div id="asset-menu" class="floating-menu" popover aria-label="คำสั่งสินทรัพย์"></div>
+<dialog id="asset-info" class="object-dialog" aria-labelledby="asset-info-title">
+  <header class="dialog-head"><h2 id="asset-info-title"></h2><button id="asset-info-close" type="button" class="outline" aria-label="ปิด">×</button></header>
+  <dl id="asset-info-rows"></dl>
+</dialog>
+<div id="chart-context" popover="auto" role="menu" aria-label="คำสั่งกราฟ"></div>
+<dialog id="chart-settings" class="object-dialog" aria-labelledby="chart-settings-title">
+  <form id="chart-settings-form">
+    <header class="dialog-head">
+      <h2 id="chart-settings-title">ตั้งค่ากราฟ</h2>
+      <input id="settings-search" type="search" aria-label="ค้นหาการตั้งค่า" placeholder="ค้นหาการตั้งค่า">
+      <button id="chart-settings-close" type="button" class="outline" aria-label="ปิด">×</button>
+    </header>
+    <div class="chart-settings-body">
+      <nav id="chart-sections" aria-label="หมวดตั้งค่ากราฟ"></nav>
+      <div id="chart-fields"></div>
+    </div>
+    <p id="chart-background-status" role="status"></p>
+    <footer class="dialog-actions">
+      <button id="chart-settings-reset" class="outline" type="button">คืนค่าเริ่มต้น</button>
+      <button id="chart-settings-cancel" class="outline" type="button">ยกเลิก</button>
+      <button id="chart-settings-save" class="primary" type="submit">บันทึกการเปลี่ยนแปลง</button>
+    </footer>
+  </form>
+</dialog>
+<dialog id="object-settings" class="object-dialog" aria-labelledby="object-title">
+  <form id="object-form">
+    <header class="dialog-head">
+      <div><span class="dialog-context">ตั้งค่าวัตถุ</span><h2 id="object-title"></h2></div>
+      <button id="object-close" type="button" class="outline" aria-label="ปิด">×</button>
+    </header>
+    <nav id="object-tabs" class="object-tabs" aria-label="หมวดการตั้งค่า"></nav>
+    <div id="object-fields" class="object-fields"></div>
+    <div id="object-error" class="object-error" role="status"></div>
+    <footer class="dialog-actions">
+      <button id="object-templates" type="button" class="outline" popovertarget="object-template-menu" hidden>Template ▾</button>
+      <div id="object-template-menu" class="floating-menu drawing-template-menu" popover aria-label="เทมเพลตการตั้งค่าเครื่องมือ"></div>
+      <button id="object-reset" type="button" class="outline">คืนค่าเริ่มต้น</button>
+      <button id="object-cancel" type="button" class="outline">ยกเลิก</button>
+      <button type="submit" class="primary">บันทึก</button>
+    </footer>
+  </form>
+</dialog>
+<dialog id="chart-table" class="object-dialog chart-table" aria-labelledby="chart-table-title">
+  <header class="dialog-head"><h2 id="chart-table-title">Table view</h2><button id="chart-table-close" class="outline" type="button" aria-label="ปิด">×</button></header>
+  <div class="chart-table-scroll">
+    <table aria-label="ข้อมูล OHLC และ Volume"><thead><tr><th scope="col" id="chart-table-time">เวลา</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th></tr></thead>
+    <tbody id="chart-table-rows"></tbody></table>
+  </div>
+  <footer class="dialog-actions chart-table-actions">
+    <output id="chart-table-range"></output>
+    <button id="chart-table-newer" class="outline" type="button">ใหม่กว่า</button>
+    <button id="chart-table-older" class="outline" type="button">เก่ากว่า</button>
+  </footer>
+</dialog>
+<dialog id="indicator-settings" class="object-dialog indicator-settings" aria-labelledby="indicator-settings-title">
+  <form id="indicator-settings-form">
+    <header class="dialog-head"><h2 id="indicator-settings-title"></h2><button id="indicator-settings-close" type="button" class="outline" aria-label="ปิดการตั้งค่าอินดิเคเตอร์">×</button></header>
+    <div id="indicator-settings-tabs" class="indicator-settings-tabs" role="group" aria-label="Indicator settings"></div>
+    <div id="indicator-settings-fields" class="object-fields"></div>
+    <p id="indicator-settings-error" class="indicator-settings-error" role="alert"></p>
+    <footer class="dialog-actions">
+      <button id="indicator-settings-defaults" type="button" class="outline">Defaults</button>
+      <button id="indicator-settings-cancel" type="button" class="outline">Cancel</button>
+      <button type="submit" class="primary">OK</button>
+    </footer>
+  </form>
+</dialog>
+<dialog id="indicator-dialog" class="object-dialog" aria-labelledby="indicator-title">
+  <header class="dialog-head"><h2 id="indicator-title">อินดิเคเตอร์</h2><button id="indicator-close" class="outline" aria-label="ปิด">×</button></header>
+  <div id="indicator-list" class="object-fields"></div>
+</dialog>
+<dialog id="date-dialog" class="object-dialog" aria-labelledby="date-title">
+  <form id="date-form">
+    <header class="dialog-head"><h2 id="date-title">ไปที่วันที่</h2><button id="date-close" class="outline" type="button" aria-label="ปิด">×</button></header>
+    <div class="object-fields"><label class="object-row"><span id="date-zone">เวลาไทย (UTC+7)</span><input id="jump-date" type="datetime-local" required></label></div>
+    <footer class="dialog-actions"><button class="primary" type="submit">ไป</button></footer>
+  </form>
+</dialog>
+<script src="chart.js"></script>
+<script src="colors.js"></script>
+<script src="drawing-tools.js?v=circle-1"></script>
+<script src="workspace-controls.js?v=asset-menu-chart-favorites"></script>
+<script src="object-toolbar.js?v=text-1"></script>
+<script src="chart-settings.js?v=vertical-1"></script>
+<script src="terminal.js?v=asset-menu-chart-favorites"></script>
+<script src="drawing-templates.js?v=text-1"></script>
+<script src="chart-types.js?v=asset-menu-chart-favorites"></script>
+<script src="chart-periods.js?v=pepperstone-indices-seconds"></script>
+<script src="drawing-icons.js?v=volume-pf-delta"></script>
+<script src="drawing-placement.js"></script>
+<script src="chart-context.js?v=alert-36"></script>
+<script src="asset-menu.js"></script>
+<script src="object-tree.js?v=text-1"></script>
+<script src="market-sessions.js"></script>
+<script src="indicator-settings.js?v=asset-menu-chart-favorites"></script>
+<script src="chart-background.js?v=asset-menu-chart-favorites"></script>
+<script src="text-note.js?v=text-1"></script>
+<script src="drawing-annotations.js?v=text-1"></script>
+<script src="chart-alerts.js?v=desktop-notifications"></script>
+<script src="binance-feed.js?v=tf-loading-1"></script>
+<script src="deriv-feed.js?v=tf-loading-1"></script>
+<script src="fib-retracement.js?v=fib-style-2"></script>
+<script src="ctrader-symbols.js"></script>
+<script src="pepperstone-feed.js?v=tf-loading-1"></script>
+<script src="position-labels.js?v=position-39"></script>
+<script src="rectangle-settings.js?v=text-1"></script>
+<script src="trendline-settings.js?v=vertical-1"></script>
+<script src="parallel-channel.js?v=channel-1"></script>
+<script src="planner.js?v=text-1"></script>
+<script src="ctrader-navigation.js"></script>
+</body>
+</html>

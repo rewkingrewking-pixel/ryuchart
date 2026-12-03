@@ -1,0 +1,25 @@
+Trade Planner รุ่น 56 สำหรับเว็บ
+
+เปิดกราฟจาก Dock
+บน macOS Sonoma 14 ขึ้นไป เปิด Safari แล้วเข้ากราฟส่วนตัว
+https://trade-planner-binance-test.rewkingrewking.chatgpt.site/
+ล็อกอินจนเห็นกราฟ แล้วเลือก File (ไฟล์) → Add to Dock… (เพิ่มไปยัง Dock…)
+ตั้งชื่อ Trade Planner แล้วกด Add จากนั้นเปิดกราฟจาก Dock ได้เลย
+ถ้าเปิดจาก Dock แล้วพบหน้าล็อกอิน ให้เข้าด้วยบัญชีเดิม
+ใช้กราฟได้ทันที ขั้นตอน GitHub ด้านล่างใช้เมื่อต้องการเก็บสำเนาซอร์ส
+
+อัปโหลดซอร์สผ่านหน้าเว็บ GitHub
+1. แตก trade-planner-web-v56.zip แล้วเปิดโฟลเดอร์ trade-planner-web-v56 ใน Finder
+2. เข้า https://github.com/new เลือกบัญชีของคุณ ตั้งชื่อ เช่น trade-planner-web เลือก Private
+   ปิดตัวเลือกสร้าง README และเว้น .gitignore กับ License ในแบบฟอร์ม จากนั้นกด Create repository
+3. คลิก uploading an existing file ในหน้า repository ที่เพิ่งสร้าง
+   ถ้ามีไฟล์อยู่แล้ว ให้เลือก Add file → Upload files
+4. ใน Finder เปิดโฟลเดอร์ที่มี README.md, dist และ worker กด ⌘⇧. ให้เห็น .gitignore และ .openai
+   เลือกไฟล์และโฟลเดอร์ภายในทั้งหมดแล้วลากลงพื้นที่อัปโหลดของ GitHub ให้ README.md อยู่ที่ชั้นบนสุด
+   หาก Safari รับเฉพาะไฟล์ตอนลากโฟลเดอร์ ให้เปิดหน้าอัปโหลดเดียวกันใน Chrome แล้วลากใหม่
+5. รอให้อัปโหลดครบ ใส่ข้อความ Trade Planner web v56 แล้วกด Commit changes
+   ตรวจว่าหน้าแรกมีป้าย Private, README.md, .gitignore และโฟลเดอร์ dist, worker, .openai
+   เปิด dist แล้วจะเห็น index.html
+
+ไฟล์ชุดนี้เก็บซอร์สเว็บและ Worker สำหรับ cTrader ส่วนข้อมูลล็อกอินและโทเคนอยู่บนโฮสต์เดิม
+เมื่อต้องการใช้กราฟ ให้เปิด URL ส่วนตัวเดิมจาก Dock
